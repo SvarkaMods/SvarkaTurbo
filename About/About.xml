@@ -1,0 +1,47 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>SvarkaTurbo</name>
+  <author>SvarkaMods</author>
+  <packageId>SvarkaMods.SvarkaTurbo</packageId>
+  <modIconPath>ModIcon</modIconPath>
+  <supportedVersions>
+    <li>1.7</li>
+  </supportedVersions>
+  <modDependencies>
+    <li>
+      <packageId>SvarkaMods.SvarkaLib</packageId>
+      <displayName>SvarkaLib (Core Framework)</displayName>
+      <downloadUrl>https://github.com</downloadUrl>
+    </li>
+  </modDependencies>
+  <loadAfter>
+    <li>Ludeon.RimWorld</li>
+    <li>SvarkaMods.SvarkaLib</li>
+  </loadAfter>
+  <description><![CDATA[<color=#F97316><b>⚡ SVARKATURBO v2.0 — MULTITHREADING & TPS CORE</b></color>
+<color=#94A3B8><i>Интеллектуальное многопоточное ядро разгона TPS/FPS и ускорения старта для RimWorld 1.7 (Waylith / .NET 10) на базе SvarkaLib v3.4.</i></color>
+
+<color=#38BDF8><b>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</b></color>
+<color=#FACC15><b>🚀 КЛЮЧЕВЫЕ ТЕХНОЛОГИИ УСКОРЕНИЯ</b></color>
+
+<color=#F97316><b>▸ Боевой ускоритель (Combat Fast-Path):</b></color>
+  Кэширование трассировки линии огня (<color=#38BDF8>GenSight.LineOfSight</color>) и многопоточный сканер дистанций угроз (<color=#38BDF8>AsyncThreatGrid</color>) — плавный FPS даже в массовых рейдах.
+
+<color=#F97316><b>▸ Разгрузка базы и производства:</b></color>
+  Отрицательный кэш недоступных заказов на верстаках (<color=#38BDF8>WorkGiver_DoBill</color>) и поиска экипировки (<color=#38BDF8>OptimizeApparel</color>) убирает лишнее сканирование складов.
+
+<color=#F97316><b>▸ Турбо-режим 3-й скорости и дикой природы:</b></color>
+  Многопоточный контроль дальних диких животных (<color=#38BDF8>AsyncWildlifeGrid</color>), отключение коллизий в стадах и адаптивный троттлинг на скорости <color=#FACC15>x3 / x4</color>.
+
+<color=#F97316><b>▸ Мгновенный старт (StartupAccelerator):</b></color>
+  Параллельный прогрев базы дефов и рецептов при запуске игры — вкладки построек, проектов и оружия открываются без фризов.
+
+<color=#38BDF8><b>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</b></color>
+<color=#FACC15><b>🛡️ УМНАЯ ЗАЩИТА И СОВМЕСТИМОСТЬ</b></color>
+
+  • <color=#38BDF8><b>Auto-CPU Topology:</b></color> сам определяет число ядер и оставляет свободный поток под рендер и главный цикл игры.
+  • <color=#38BDF8><b>ConflictGuard:</b></color> полная синергия с <i>Performance Girl</i>, <i>RocketMan</i> и <i>RuntimeGC</i> — автоматическая уступка дублирующих кэшей.
+  • <color=#38BDF8><b>Zero-Leak GC:</b></color> фоновая очистка устаревших записей кэша без нагрузки на главный поток и 0% риска для сохранений.
+
+<color=#94A3B8><b>Порядок загрузки:</b> Harmony → Core & DLC → SvarkaLib → <b>SvarkaTurbo</b> → Остальные моды.</color>]]></description>
+</ModMetaData>

@@ -1,0 +1,41 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Patch>
+  <!-- Блок 1: Оптимизация проверок отдыха и развлечений -->
+  <Operation Class="SvarkaLib.XmlExtensions.SvarkaPatchIfSetting">
+    <modClass>SvarkaTurbo.Core.TurboMod</modClass>
+    <settingField>EnableXmlTickOptimization</settingField>
+    <match Class="PatchOperationSequence">
+      <operations>
+        <li Class="PatchOperationAdd">
+          <xpath>/Defs/JoyGiverDef[not(pctPawnsEverDo)]</xpath>
+          <value>
+            <pctPawnsEverDo>0.85</pctPawnsEverDo>
+          </value>
+        </li>
+        <!-- Снижаем частоту лишних проверок блуждания у диких животных на карте -->
+        <li Class="PatchOperationAdd">
+          <xpath>/Defs/JobDef[defName="GotoWander"][not(collideWithPawns)]</xpath>
+          <value>
+            <collideWithPawns>false</collideWithPawns>
+          </value>
+        </li>
+      </operations>
+    </match>
+  </Operation>
+
+  <!-- Блок 2: Снижение нагрузки от фоновых сканеров работы (WorkGiverDef) -->
+  <Operation Class="SvarkaLib.XmlExtensions.SvarkaPatchIfSetting">
+    <modClass>SvarkaTurbo.Core.TurboMod</modClass>
+    <settingField>EnableWorkGiverOptimization</settingField>
+    <match Class="PatchOperationSequence">
+      <operations>
+        <li Class="PatchOperationAdd">
+          <xpath>/Defs/WorkGiverDef[defName="CleanClearSnow" or defName="CleanFilth"][not(scanThings)]</xpath>
+          <value>
+            <scanThings>false</scanThings>
+          </value>
+        </li>
+      </operations>
+    </match>
+  </Operation>
+</Patch>

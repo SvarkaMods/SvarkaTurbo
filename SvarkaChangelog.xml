@@ -1,0 +1,10 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<SvarkaChangelog>
+  <version>2.0.0</version>
+  <text>• Релиз SvarkaTurbo v2.0 для RimWorld 1.7 (Waylith / .NET 10).
+• Боевая оптимизация: кэширование линии огня (GenSight.LineOfSight) и дальний pre-filter врагов через AsyncThreatGrid.
+• Ускорение колонии: отрицательный кэш рецептов на верстаках (WorkGiver_DoBill) и поиска одежды (OptimizeApparel).
+• Разгрузка 3-й скорости и дикой природы: многопоточный анализ дальних диких животных (AsyncWildlifeGrid) и троттлинг блуждания.
+• Мгновенный старт: параллельный прогрев базы дефов и рецептов через StartupAccelerator.
+• Полная синергия с Performance Girl, RocketMan и RuntimeGC через ConflictGuard и фоновая очистка кэшей без утечек памяти.</text>
+</SvarkaChangelog>

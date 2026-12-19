@@ -1,0 +1,8 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <Def Class="Verse.Def">
+    <defName>SvarkaTurbo_CoreProfile</defName>
+    <label>SvarkaTurbo v1.5 Core Profile</label>
+    <description>Профиль многопоточной балансировки, прогрева дефов и Zero-GC кэширования для RimWorld 1.7 (Waylith / .NET 10).</description>
+  </Def>
+</Defs>

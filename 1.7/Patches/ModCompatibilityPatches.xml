@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Patch>
+  <Operation Class="SvarkaLib.XmlExtensions.SvarkaPatchIfSetting">
+    <modClass>SvarkaTurbo.Core.TurboMod</modClass>
+    <settingField>EnableXmlTickOptimization</settingField>
+    <match Class="PatchOperationSequence">
+      <success>Always</success>
+      <operations>
+
+        <!-- 1. Vehicle Framework -->
+        <li Class="SvarkaLib.XmlExtensions.SvarkaPatchIfModLoaded">
+          <packageId>SmashPhil.VehicleFramework</packageId>
+          <match Class="PatchOperationConditional">
+            <xpath>/Defs/JobDef[defName="BoardVehicle" or defName="DisembarkVehicle"][not(checkOverrideOnDamage)]</xpath>
+            <match Class="PatchOperationAdd">
+              <xpath>/Defs/JobDef[defName="BoardVehicle" or defName="DisembarkVehicle"][not(checkOverrideOnDamage)]</xpath>
+              <value>
+                <checkOverrideOnDamage>OnlyPlayerForced</checkOverrideOnDamage>
+              </value>
+            </match>
+          </match>
+        </li>
+
+        <!-- 2. Pick Up And Haul -->
+        <li Class="SvarkaLib.XmlExtensions.SvarkaPatchIfModLoaded">
+          <packageId>Mehni.PickUpAndHaul</packageId>
+          <match Class="PatchOperationConditional">
+            <xpath>/Defs/WorkGiverDef[defName="HaulToInventory"][not(prioritizeSustains)]</xpath>
+            <match Class="PatchOperationAdd">
+              <xpath>/Defs/WorkGiverDef[defName="HaulToInventory"][not(prioritizeSustains)]</xpath>
+              <value>
+                <prioritizeSustains>true</prioritizeSustains>
+              </value>
+            </match>
+          </match>
+        </li>
+
+        <!-- 3. Replace Stuff -->
+        <li Class="SvarkaLib.XmlExtensions.SvarkaPatchIfModLoaded">
+          <packageId>Memegoddess.ReplaceStuff</packageId>
+          <match Class="PatchOperationConditional">
+            <xpath>/Defs/WorkGiverDef[defName="DeliverResourcesToFrames" or defName="DeliverResourcesToBlueprints"][not(prioritizeSustains)]</xpath>
+            <match Class="PatchOperationAdd">
+              <xpath>/Defs/WorkGiverDef[defName="DeliverResourcesToFrames" or defName="DeliverResourcesToBlueprints"][not(prioritizeSustains)]</xpath>
+              <value>
+                <prioritizeSustains>true</prioritizeSustains>
+              </value>
+            </match>
+          </match>
+        </li>
+
+      </operations>
+    </match>
+  </Operation>
+</Patch>
