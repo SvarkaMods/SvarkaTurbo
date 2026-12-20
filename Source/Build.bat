@@ -13,7 +13,6 @@ if not exist "%DOTNET_EXE%" (
 
 echo [SvarkaTurbo] Building SvarkaTurbo.dll (.NET 10 SDK)...
 "%DOTNET_EXE%" build SvarkaTurbo.csproj -c Release
-
 if %ERRORLEVEL% NEQ 0 (
     echo [ERROR] Build failed! Check compiler errors above.
     pause
@@ -39,20 +38,20 @@ xcopy /y /q "..\1.7\Defs\*" "%TARGET_MOD_DIR%\1.7\Defs\" >nul
 xcopy /y /q "..\1.7\Patches\*" "%TARGET_MOD_DIR%\1.7\Patches\" >nul
 
 echo [SvarkaTurbo] Activating svarkamods.svarkaturbo in ModsConfig.xml...
-powershell -NoProfile -Command ^
-  "$cfg = '%MODS_CONFIG%'; " ^
-  "if (Test-Path $cfg) { " ^
-  "  [xml]$xml = Get-Content $cfg -Encoding UTF8; " ^
-  "  $active = $xml.ModsConfigData.activeMods; " ^
-  "  foreach ($n in @($active.SelectNodes('li'))) { " ^
-  "    if ($n.InnerText -eq 'svarkamods.svarkaturbo') { [void]$active.RemoveChild($n) } " ^
-  "  }; " ^
-  "  $newNode = $xml.CreateElement('li'); " ^
-  "  $newNode.InnerText = 'svarkamods.svarkaturbo'; " ^
-  "  $libNode = $active.SelectNodes('li') | Where-Object { $_.InnerText -eq 'svarkamods.svarkalib' } | Select-Object -First 1; " ^
-  "  if ($libNode) { [void]$active.InsertAfter($newNode, $libNode) } else { [void]$active.AppendChild($newNode) }; " ^
-  "  $xml.Save($cfg); " ^
-  "  Write-Host '[SUCCESS] SvarkaTurbo v2.0 deployed cleanly without Textures!' -ForegroundColor Green; " ^
-  "} else { Write-Host '[WARN] ModsConfig.xml not found, activate manually in game.' -ForegroundColor Yellow }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+    "$cfg = '%MODS_CONFIG%'; " ^
+    "if (Test-Path $cfg) { " ^
+    "  [xml]$xml = Get-Content $cfg -Encoding UTF8; " ^
+    "  $active = $xml.ModsConfigData.activeMods; " ^
+    "  foreach ($n in @($active.SelectNodes('li'))) { " ^
+    "    if ($n.InnerText -eq 'svarkamods.svarkaturbo') { [void]$active.RemoveChild($n) } " ^
+    "  }; " ^
+    "  $newNode = $xml.CreateElement('li'); " ^
+    "  $newNode.InnerText = 'svarkamods.svarkaturbo'; " ^
+    "  $libNode = $active.SelectNodes('li') | Where-Object { $_.InnerText -eq 'svarkamods.svarkalib' } | Select-Object -First 1; " ^
+    "  if ($libNode) { [void]$active.InsertAfter($newNode, $libNode) } else { [void]$active.AppendChild($newNode) }; " ^
+    "  $xml.Save($cfg); " ^
+    "  Write-Host '[SUCCESS] SvarkaTurbo v2.1 deployed cleanly!' -ForegroundColor Green; " ^
+    "} else { Write-Host '[WARN] ModsConfig.xml not found, activate manually in game.' -ForegroundColor Yellow }"
 
 pause

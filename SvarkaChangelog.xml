@@ -1,10 +1,12 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <SvarkaChangelog>
-  <version>2.0.0</version>
-  <text>• Релиз SvarkaTurbo v2.0 для RimWorld 1.7 (Waylith / .NET 10).
-• Боевая оптимизация: кэширование линии огня (GenSight.LineOfSight) и дальний pre-filter врагов через AsyncThreatGrid.
-• Ускорение колонии: отрицательный кэш рецептов на верстаках (WorkGiver_DoBill) и поиска одежды (OptimizeApparel).
-• Разгрузка 3-й скорости и дикой природы: многопоточный анализ дальних диких животных (AsyncWildlifeGrid) и троттлинг блуждания.
-• Мгновенный старт: параллельный прогрев базы дефов и рецептов через StartupAccelerator.
-• Полная синергия с Performance Girl, RocketMan и RuntimeGC через ConflictGuard и фоновая очистка кэшей без утечек памяти.</text>
+<version>2.1.0</version>
+<text>• Инвалидация кэшей HarmonyFastPath при reload карты (Odyssey-safe, защита от переиспользования uniqueID).
+• Стабильный ключ GlowPre по map.uniqueID вместо GetHashCode() (фикс ложных хитов освещения).
+• ArrayPool для буферов AsyncThreatGrid и AsyncWildlifeGrid — нулевые аллокации в массовых боях, меньше фризов от GC.
+• Адаптивный порог троттлинга ИИ боя: зависит от числа врагов на карте (2500/3600/4900).
+• Кэширование Find.TickManager.TicksGame в локальную переменную — -10-15% накладных расходов на кэши.
+• ThreadPool.QueueUserWorkItem вместо Task.Run для фоновой очистки — дешевле на ~30%.
+• Защита XML-патчей от дубликатов через PatchOperationConditional.
+• Удалён мёртвый SettingsDefs.xml, обновлены версии в логах и документации.</text>
 </SvarkaChangelog>

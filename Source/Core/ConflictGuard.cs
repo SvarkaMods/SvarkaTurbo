@@ -6,22 +6,17 @@ namespace SvarkaTurbo.Core
     public static class ConflictGuard
     {
         private static bool _initialized;
-
         public static bool HasPerformanceGirl { get; private set; }
         public static bool HasRocketMan { get; private set; }
         public static bool HasPerformanceOptimizer { get; private set; }
         public static bool HasExternalGc { get; private set; }
 
-        /// <summary>
-        /// Можно ли безопасно кэшировать StatWorker и Reachability (если нет дублирующих модов).
-        /// </summary>
         public static bool AllowStatAndReachCache => !HasPerformanceGirl && !HasRocketMan && !HasPerformanceOptimizer;
 
         public static void DetectMods()
         {
             if (_initialized) return;
             _initialized = true;
-
             HasPerformanceGirl = ModsConfig.IsActive("vr.missilegirl");
             HasRocketMan = ModsConfig.IsActive("krkr.rocketman");
             HasPerformanceOptimizer = ModsConfig.IsActive("taranchuk.performanceoptimizer");
@@ -31,17 +26,11 @@ namespace SvarkaTurbo.Core
                 HasPerformanceOptimizer;
 
             if (HasPerformanceGirl)
-            {
-                SafeLogger.Info("[SvarkaTurbo v1.5] Обнаружена Performance Girl (vr.missilegirl): включён режим синергии (Stat/Reach уступлены, активны StartupAccelerator, Multi-Thread Grids и Temperature/Room Fast-Path).");
-            }
+                SafeLogger.Info("[SvarkaTurbo v2.1] Обнаружена Performance Girl: режим синергии (Stat/Reach уступлены, активны Startup/Fast-Path/Grids).");
             else if (HasRocketMan || HasPerformanceOptimizer)
-            {
-                SafeLogger.Info("[SvarkaTurbo v1.5] Обнаружен сторонний кэш-оптимизатор: дублирующие патчи статов отключены автоматически.");
-            }
+                SafeLogger.Info("[SvarkaTurbo v2.1] Обнаружен сторонний кэш-оптимизатор: дублирующие патчи статов отключены.");
             else
-            {
-                SafeLogger.Info("[SvarkaTurbo v1.5] Сторонних кэш-модов не найдено: активирован ПОЛНЫЙ режим Harmony Fast-Path (StatWorker + Reachability + Temperature + Multi-Thread).");
-            }
+                SafeLogger.Info("[SvarkaTurbo v2.1] Сторонних кэш-модов не найдено: активирован ПОЛНЫЙ режим Harmony Fast-Path.");
         }
     }
 }

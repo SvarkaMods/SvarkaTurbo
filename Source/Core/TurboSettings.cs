@@ -39,6 +39,10 @@ namespace SvarkaTurbo.Core
         [SvarkaSetting("Автоматическая оптимизация памяти (.NET 10 GC)")]
         public bool EnableMemoryGuard = false;
 
+        // ===== НОВОЕ v2.1: Кэш RoomStats =====
+        [SvarkaSetting("Кэш статистики комнат (тики, 15-120)", 15f, 120f)]
+        public int RoomStatsCacheTicks = 45;
+
         public static int GetRecommendedThreadCount()
         {
             int cores = Math.Max(1, Environment.ProcessorCount);
@@ -53,7 +57,6 @@ namespace SvarkaTurbo.Core
             int cores = Math.Max(1, Environment.ProcessorCount);
             if (AutoDetectCpuThreads)
                 return GetRecommendedThreadCount();
-
             int safeMax = cores > 1 ? cores - 1 : 1;
             return Math.Clamp(ManualWorkerThreads, 1, safeMax);
         }
@@ -72,6 +75,8 @@ namespace SvarkaTurbo.Core
             Scribe_Values.Look(ref EnableXmlTickOptimization, "EnableXmlTickOptimization", true);
             Scribe_Values.Look(ref EnableWorkGiverOptimization, "EnableWorkGiverOptimization", true);
             Scribe_Values.Look(ref EnableMemoryGuard, "EnableMemoryGuard", false);
+            // Новое v2.1
+            Scribe_Values.Look(ref RoomStatsCacheTicks, "RoomStatsCacheTicks", 45);
         }
     }
 }

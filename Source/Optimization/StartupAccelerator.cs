@@ -16,17 +16,13 @@ namespace SvarkaTurbo.Optimization
         {
             if (_warmedUp) return;
             _warmedUp = true;
-
             long sw = Stopwatch.GetTimestamp();
             var options = WorkerPool.GetOptions();
-
             SafeLogger.RunSafe("SvarkaTurbo.StartupAccelerator", () =>
             {
                 List<ThingDef> things = DefDatabase<ThingDef>.AllDefsListForReading;
                 List<RecipeDef> recipes = DefDatabase<RecipeDef>.AllDefsListForReading;
                 List<PawnKindDef> kinds = DefDatabase<PawnKindDef>.AllDefsListForReading;
-
-                // Параллельно прогреваем вычисляемые свойства дефов в .NET 10
                 Parallel.Invoke(options,
                     () =>
                     {
@@ -57,9 +53,8 @@ namespace SvarkaTurbo.Optimization
                     }
                 );
             });
-
             double ms = (Stopwatch.GetTimestamp() - sw) * 1000.0 / Stopwatch.Frequency;
-            SafeLogger.Info($"[SvarkaTurbo v1.5] StartupAccelerator: база дефов прогрета в {options.MaxDegreeOfParallelism} потока(х) за {ms:F1} мс.");
+            SafeLogger.Info($"[SvarkaTurbo v2.1] StartupAccelerator: база дефов прогрета в {options.MaxDegreeOfParallelism} потока(х) за {ms:F1} мс.");
         }
     }
 }

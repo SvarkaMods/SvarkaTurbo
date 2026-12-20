@@ -35,85 +35,57 @@ namespace SvarkaTurbo.Threading
         public static void ForEachMap(Action<Map> mapAction)
         {
             List<Map> maps = Find.Maps;
-            if (maps == null || maps.Count == 0)
-                return;
-
+            if (maps == null || maps.Count == 0) return;
             for (int i = 0; i < maps.Count; i++)
             {
                 Map m = maps[i];
-                if (m != null)
-                    mapAction(m);
+                if (m != null) mapAction(m);
             }
         }
 
         public static void ForEachSafe<T>(IReadOnlyList<T> snapshot, Action<T> body)
         {
-            if (snapshot == null || snapshot.Count == 0)
-                return;
-
+            if (snapshot == null || snapshot.Count == 0) return;
             var options = GetOptions();
-
             if (options.MaxDegreeOfParallelism <= 1 || snapshot.Count < 6)
             {
                 for (int i = 0; i < snapshot.Count; i++)
-                {
-                    T item = snapshot[i];
-                    SafeLogger.RunSafe("SvarkaTurbo.WorkerSequential", () => body(item));
-                }
+                    SafeLogger.RunSafe("SvarkaTurbo.WorkerSequential", () => body(snapshot[i]));
                 return;
             }
-
             Parallel.ForEach(snapshot, options, item =>
-            {
-                SafeLogger.RunSafe("SvarkaTurbo.WorkerParallel", () => body(item));
-            });
+                SafeLogger.RunSafe("SvarkaTurbo.WorkerParallel", () => body(item)));
         }
 
         public static bool TryRunBackground(AtomicFlag flag, Action work, string contextName)
         {
-            if (!flag.TryAcquire())
-                return false;
-
+            if (!flag.TryAcquire()) return false;
             Interlocked.Increment(ref _activeTasks);
-
             Task.Run(() =>
             {
                 long start = Stopwatch.GetTimestamp();
                 try
                 {
                     SvarkaProfiler.Measure(contextName, () =>
-                    {
-                        SafeLogger.RunSafe(contextName, work);
-                    });
+                        SafeLogger.RunSafe(contextName, work));
                 }
                 finally
                 {
                     double elapsedMs = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
                     Volatile.Write(ref _lastBatchMs, elapsedMs);
                     UpdateAdaptiveThrottle(elapsedMs);
-
                     Interlocked.Decrement(ref _activeTasks);
                     flag.Release();
                 }
             });
-
             return true;
         }
 
         private static void UpdateAdaptiveThrottle(double elapsedMs)
         {
             if (TurboMod.Settings == null || !TurboMod.Settings.EnableAdaptiveLoadBalancing)
-            {
-                Volatile.Write(ref _adaptiveMultiplier, 1);
-                return;
-            }
-
-            int next = elapsedMs switch
-            {
-                > 10.0 => 3,
-                > 4.0 => 2,
-                _ => 1
-            };
+            { Volatile.Write(ref _adaptiveMultiplier, 1); return; }
+            int next = elapsedMs switch { > 10.0 => 3, > 4.0 => 2, _ => 1 };
             Volatile.Write(ref _adaptiveMultiplier, next);
         }
     }

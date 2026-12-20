@@ -1,43 +1,33 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Patch>
-  <Operation Class="SvarkaLib.XmlExtensions.SvarkaPatchIfSetting">
+<Operation Class="SvarkaLib.XmlExtensions.SvarkaPatchIfSetting">
     <modClass>SvarkaTurbo.Core.TurboMod</modClass>
     <settingField>EnableWildlifeOptimization</settingField>
     <match Class="PatchOperationSequence">
-      <success>Always</success>
-      <operations>
-
-        <li Class="PatchOperationConditional">
-          <xpath>/Defs/JobDef[defName="FollowClose" or defName="LayEgg" or defName="Nuzzle" or defName="Wait_Wander"][not(collideWithPawns)]</xpath>
-          <match Class="PatchOperationAdd">
-            <xpath>/Defs/JobDef[defName="FollowClose" or defName="LayEgg" or defName="Nuzzle" or defName="Wait_Wander"][not(collideWithPawns)]</xpath>
-            <value>
-              <collideWithPawns>false</collideWithPawns>
-            </value>
-          </match>
-        </li>
-
-        <li Class="PatchOperationConditional">
-          <xpath>/Defs/JoyGiverDef[defName="GoForWalk" or defName="Skygaze" or defName="Meditate" or defName="Pray"][not(pctPawnsEverDo)]</xpath>
-          <match Class="PatchOperationAdd">
-            <xpath>/Defs/JoyGiverDef[defName="GoForWalk" or defName="Skygaze" or defName="Meditate" or defName="Pray"][not(pctPawnsEverDo)]</xpath>
-            <value>
-              <pctPawnsEverDo>0.65</pctPawnsEverDo>
-            </value>
-          </match>
-        </li>
-
-        <li Class="PatchOperationConditional">
-          <xpath>/Defs/WorkGiverDef[defName="GrowerHarvest" or defName="PlantsCut" or defName="Forage" or defName="HaulGeneral"][not(prioritizeSustains)]</xpath>
-          <match Class="PatchOperationAdd">
-            <xpath>/Defs/WorkGiverDef[defName="GrowerHarvest" or defName="PlantsCut" or defName="Forage" or defName="HaulGeneral"][not(prioritizeSustains)]</xpath>
-            <value>
-              <prioritizeSustains>true</prioritizeSustains>
-            </value>
-          </match>
-        </li>
-
-      </operations>
+        <success>Always</success>
+        <operations>
+            <li Class="PatchOperationConditional">
+                <xpath>/Defs/JobDef[defName="FollowClose" or defName="LayEgg" or defName="Nuzzle" or defName="Wait_Wander"][not(collideWithPawns)]</xpath>
+                <match Class="PatchOperationAdd">
+                    <xpath>/Defs/JobDef[defName="FollowClose" or defName="LayEgg" or defName="Nuzzle" or defName="Wait_Wander"][not(collideWithPawns)]</xpath>
+                    <value><collideWithPawns>false</collideWithPawns></value>
+                </match>
+            </li>
+            <li Class="PatchOperationConditional">
+                <xpath>/Defs/JoyGiverDef[defName="GoForWalk" or defName="Skygaze" or defName="Meditate" or defName="Pray"][not(pctPawnsEverDo)]</xpath>
+                <match Class="PatchOperationAdd">
+                    <xpath>/Defs/JoyGiverDef[defName="GoForWalk" or defName="Skygaze" or defName="Meditate" or defName="Pray"][not(pctPawnsEverDo)]</xpath>
+                    <value><pctPawnsEverDo>0.65</pctPawnsEverDo></value>
+                </match>
+            </li>
+            <li Class="PatchOperationConditional">
+                <xpath>/Defs/WorkGiverDef[defName="GrowerHarvest" or defName="PlantsCut" or defName="Forage" or defName="HaulGeneral"][not(prioritizeSustains)]</xpath>
+                <match Class="PatchOperationAdd">
+                    <xpath>/Defs/WorkGiverDef[defName="GrowerHarvest" or defName="PlantsCut" or defName="Forage" or defName="HaulGeneral"][not(prioritizeSustains)]</xpath>
+                    <value><prioritizeSustains>true</prioritizeSustains></value>
+                </match>
+            </li>
+        </operations>
     </match>
-  </Operation>
+</Operation>
 </Patch>
