@@ -1,4 +1,0 @@
- Скопируйте в папку `Source/Refs/` следующие библиотеки:
-   * `SvarkaLib.dll` (версии **3.4.0+**)
-   * `Assembly-CSharp.dll` (из папки RimWorld 1.7)
-   * `Waylith.dll` (из папки RimWorld 1.7)
