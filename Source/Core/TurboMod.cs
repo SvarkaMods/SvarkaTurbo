@@ -13,8 +13,14 @@ namespace SvarkaTurbo.Core
         public TurboMod(ModContentPack content) : base(content)
         {
             Settings = GetSettings<TurboSettings>();
+
             int activeThreads = Settings.GetEffectiveThreadCount();
-            SafeLogger.Info($"[SvarkaTurbo v2.0] ЦП: {Environment.ProcessorCount} ядер -> выделено рабочих потоков: {activeThreads} (Автовыбор: {Settings.AutoDetectCpuThreads})");
+
+            SafeLogger.Info(
+                $"[SvarkaTurbo v2.2.0] ЦП: {Environment.ProcessorCount} ядер -> " +
+                $"выделено рабочих потоков: {activeThreads} " +
+                $"(Автовыбор: {Settings.AutoDetectCpuThreads})"
+            );
         }
 
         public override string SettingsCategory() => "SvarkaTurbo (Многопоточность)";
@@ -26,4 +32,3 @@ namespace SvarkaTurbo.Core
         }
     }
 }
-

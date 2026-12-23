@@ -15,15 +15,19 @@ namespace SvarkaTurbo.Core
             SafeLogger.RunSafe("SvarkaTurbo.Startup", () =>
             {
                 ConflictGuard.DetectMods();
+
                 CoreOptimizer.PrewarmCriticalMethods(new Type[]
                 {
                     typeof(WorkerPool),
+                    typeof(AsyncPawnBoard),
                     typeof(AsyncThreatGrid),
                     typeof(AsyncWildlifeGrid),
                     typeof(DistributedTicks),
                     typeof(MemoryGuard),
+                    typeof(CacheJanitor),
                     typeof(HarmonyFastPath)
                 });
+
                 HarmonyFastPath.ApplyIfEnabled();
                 StartupAccelerator.PrewarmDatabasesParallel();
             });
@@ -32,25 +36,31 @@ namespace SvarkaTurbo.Core
         [SvarkaHook("World.Loaded")]
         public static void OnWorldLoaded()
         {
-            AsyncThreatGrid.ClearAll();
-            AsyncWildlifeGrid.ClearAll();
+            AsyncPawnBoard.ClearAll();
             HarmonyFastPath.ClearCaches();
             TimedCacheRegistry.ClearAll();
+
             DistributedTicks.RegisterAll();
+
             MemoryGuard.TrimNow("SvarkaTurbo.WorldLoaded", compactLoh: true);
-            SafeLogger.Info("[SvarkaTurbo v2.1] Ядро запущено: StartupAccelerator, Fast-Path и потоковые сканеры активны.");
+
+            SafeLogger.Info(
+                "[SvarkaTurbo v2.2.0] Ядро запущено: AsyncPawnBoard, ThreatGrid v2, WildlifeGrid v2 и SmartCacheJanitor активны."
+            );
         }
 
         [SvarkaHook("Map.Loaded")]
         public static void OnMapLoaded(Map map)
         {
-            if (map == null) return;
+            if (map == null)
+                return;
+
             int uid = map.uniqueID;
-            AsyncThreatGrid.InvalidateMap(uid);
-            AsyncWildlifeGrid.InvalidateMap(uid);
+
+            AsyncPawnBoard.InvalidateMap(uid);
             HarmonyFastPath.ClearCaches();
-            AsyncThreatGrid.ScheduleThreatScan(map);
-            AsyncWildlifeGrid.ScheduleMapScan(map);
+
+            AsyncPawnBoard.ScheduleMapScan(map);
         }
     }
 }

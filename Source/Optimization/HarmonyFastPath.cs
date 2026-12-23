@@ -16,149 +16,671 @@ namespace SvarkaTurbo.Optimization
     public static class HarmonyFastPath
     {
         private static bool _patched;
-        private static long _cacheHits, _throttledCalls;
+        private static long _cacheHits;
+        private static long _throttledCalls;
 
         private readonly record struct Timed<T>(T Val, int Exp);
 
-        private static readonly ConcurrentDictionary<long, Timed<float>> _tempCache = new(), _beautyCache = new(), _glowCache = new();
-        private static readonly ConcurrentDictionary<long, Timed<bool>> _reachCache = new(), _sightCache = new();
+        private static readonly ConcurrentDictionary<long, Timed<float>> _tempCache = new();
+        private static readonly ConcurrentDictionary<long, Timed<float>> _beautyCache = new();
+        private static readonly ConcurrentDictionary<long, Timed<float>> _glowCache = new();
+
+        private static readonly ConcurrentDictionary<long, Timed<bool>> _reachCache = new();
+        private static readonly ConcurrentDictionary<long, Timed<bool>> _sightCache = new();
+
         private static readonly ConcurrentDictionary<long, Timed<float>> _roomStatsCache = new();
         private static readonly ConcurrentDictionary<long, int> _failedBillExpire = new();
         private static readonly ConcurrentDictionary<int, int> _failedApparelExpire = new();
 
-        private static readonly Func<Reachability, Map> _reachMapGetter = FastCache.CreateFieldGetter<Reachability, Map>("map");
+        private static readonly Func<Reachability, Map> _reachMapGetter =
+            FastCache.CreateFieldGetter<Reachability, Map>("map");
+
+        private static readonly Func<GlowGrid, Map> _glowMapGetter =
+            FastCache.CreateFieldGetter<GlowGrid, Map>("map");
+
+        // ===== Безопасная упаковка ключей =====
+        //
+        // Важно:
+        // - ключ не должен терять младшие биты полезных данных;
+        // - бит 0 используется как тег "ключ действителен";
+        // - если данные не влезают в безопасную упаковку, кэш пропускается.
+
+        private const int CellCoordMask = 0x7FFF;      // 15 бит на координату
+        private const int CellXShift = 16;
+        private const int CellZShift = 1;
+        private const int CellMapShift = 31;
+
+        private const int SightCoordMask = 0x3FF;      // 10 бит на координату
+        private const int SightMapMask = 0x7FFFFF;     // 23 бита на mapId
+        private const int SightMapShift = 41;
+        private const int SightStartXShift = 31;
+        private const int SightStartZShift = 21;
+        private const int SightEndXShift = 11;
+        private const int SightEndZShift = 1;
+
+        private const int ReachCoordMask = 0x3FF;      // 10 бит на координату
+        private const int ReachMapMask = 0x1FFFF;      // 17 бит на mapId
+        private const int ReachModeMask = 0x7;         // 3 бита на enum-режим
+        private const int ReachMapShift = 47;
+        private const int ReachStartXShift = 37;
+        private const int ReachStartZShift = 27;
+        private const int ReachDestXShift = 17;
+        private const int ReachDestZShift = 7;
+        private const int ReachPeShift = 4;
+        private const int ReachTmShift = 1;
 
         public static long CacheHits => Interlocked.Read(ref _cacheHits);
         public static long ThrottledCalls => Interlocked.Read(ref _throttledCalls);
 
         public static void ApplyIfEnabled()
         {
-            if (_patched || (TurboMod.Settings != null && !TurboMod.Settings.EnableHarmonyFastPath)) return;
+            if (_patched || (TurboMod.Settings != null && !TurboMod.Settings.EnableHarmonyFastPath))
+                return;
+
             ConflictGuard.DetectMods();
+
             SafeLogger.RunSafe("SvarkaTurbo.HarmonyFastPath", () =>
             {
-                var asm = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "0Harmony");
-                if (asm == null) return;
-                Type hType = asm.GetType("HarmonyLib.Harmony"), hmType = asm.GetType("HarmonyLib.HarmonyMethod");
-                var patch = hType?.GetMethod("Patch", new[] { typeof(MethodBase), hmType, hmType, hmType, hmType });
-                if (patch == null) return;
+                var asm = AppDomain.CurrentDomain.GetAssemblies()
+                    .FirstOrDefault(a => a.GetName().Name == "0Harmony");
+
+                if (asm == null)
+                    return;
+
+                Type hType = asm.GetType("HarmonyLib.Harmony");
+                Type hmType = asm.GetType("HarmonyLib.HarmonyMethod");
+
+                var patch = hType?.GetMethod(
+                    "Patch",
+                    new[]
+                    {
+                        typeof(MethodBase),
+                        hmType,
+                        hmType,
+                        hmType,
+                        hmType
+                    }
+                );
+
+                if (patch == null)
+                    return;
+
                 object harmony = Activator.CreateInstance(hType, "SvarkaMods.SvarkaTurbo.FastPath");
                 int count = 0;
+
                 void Bind(MethodInfo target, string pre, string post)
                 {
-                    if (target == null) return;
+                    if (target == null)
+                        return;
+
                     var f = BindingFlags.NonPublic | BindingFlags.Static;
-                    patch.Invoke(harmony, new[] { target, pre != null ? Activator.CreateInstance(hmType, typeof(HarmonyFastPath).GetMethod(pre, f)) : null, post != null ? Activator.CreateInstance(hmType, typeof(HarmonyFastPath).GetMethod(post, f)) : null, null, null });
+
+                    patch.Invoke(
+                        harmony,
+                        new[]
+                        {
+                            target,
+                            pre != null
+                                ? Activator.CreateInstance(hmType, typeof(HarmonyFastPath).GetMethod(pre, f))
+                                : null,
+                            post != null
+                                ? Activator.CreateInstance(hmType, typeof(HarmonyFastPath).GetMethod(post, f))
+                                : null,
+                            null,
+                            null
+                        }
+                    );
+
                     count++;
                 }
-                Bind(typeof(JobGiver_Wander).GetMethod("TryGiveJob", BindingFlags.NonPublic | BindingFlags.Instance), null, nameof(WildlifeWanderPost));
-                Bind(typeof(JobGiver_AIFightEnemy).GetMethod("TryGiveJob", BindingFlags.NonPublic | BindingFlags.Instance), nameof(FightEnemyPre), null);
-                Bind(typeof(WorkGiver_DoBill).GetMethod("TryFindBestBillIngredients", BindingFlags.NonPublic | BindingFlags.Static), nameof(DoBillPre), nameof(DoBillPost));
-                Bind(typeof(JobGiver_OptimizeApparel).GetMethod("TryGiveJob", BindingFlags.NonPublic | BindingFlags.Instance), nameof(ApparelPre), nameof(ApparelPost));
-                Bind(typeof(GenSight).GetMethods(BindingFlags.Public | BindingFlags.Static).FirstOrDefault(m => m.Name == "LineOfSight" && m.GetParameters().Length == 7), nameof(SightPre), nameof(SightPost));
+
+                Bind(
+                    typeof(JobGiver_Wander).GetMethod(
+                        "TryGiveJob",
+                        BindingFlags.NonPublic | BindingFlags.Instance
+                    ),
+                    null,
+                    nameof(WildlifeWanderPost)
+                );
+
+                Bind(
+                    typeof(JobGiver_AIFightEnemy).GetMethod(
+                        "TryGiveJob",
+                        BindingFlags.NonPublic | BindingFlags.Instance
+                    ),
+                    nameof(FightEnemyPre),
+                    null
+                );
+
+                Bind(
+                    typeof(WorkGiver_DoBill).GetMethod(
+                        "TryFindBestBillIngredients",
+                        BindingFlags.NonPublic | BindingFlags.Static
+                    ),
+                    nameof(DoBillPre),
+                    nameof(DoBillPost)
+                );
+
+                Bind(
+                    typeof(JobGiver_OptimizeApparel).GetMethod(
+                        "TryGiveJob",
+                        BindingFlags.NonPublic | BindingFlags.Instance
+                    ),
+                    nameof(ApparelPre),
+                    nameof(ApparelPost)
+                );
+
+                Bind(
+                    typeof(GenSight).GetMethods(BindingFlags.Public | BindingFlags.Static)
+                        .FirstOrDefault(m => m.Name == "LineOfSight" && m.GetParameters().Length == 7),
+                    nameof(SightPre),
+                    nameof(SightPost)
+                );
+
                 if (!ConflictGuard.HasPerformanceGirl)
                 {
-                    Bind(typeof(GenTemperature).GetMethod("GetTemperatureForCell", new[] { typeof(IntVec3), typeof(Map) }), nameof(TempPre), nameof(TempPost));
-                    Bind(typeof(BeautyUtility).GetMethod("AverageBeautyPerceptible", new[] { typeof(IntVec3), typeof(Map) }), nameof(BeautyPre), nameof(BeautyPost));
-                    Bind(typeof(GlowGrid).GetMethod("GroundGlowAt", new[] { typeof(IntVec3), typeof(bool) }), nameof(GlowPre), nameof(GlowPost));
+                    Bind(
+                        typeof(GenTemperature).GetMethod(
+                            "GetTemperatureForCell",
+                            new[] { typeof(IntVec3), typeof(Map) }
+                        ),
+                        nameof(TempPre),
+                        nameof(TempPost)
+                    );
+
+                    Bind(
+                        typeof(BeautyUtility).GetMethod(
+                            "AverageBeautyPerceptible",
+                            new[] { typeof(IntVec3), typeof(Map) }
+                        ),
+                        nameof(BeautyPre),
+                        nameof(BeautyPost)
+                    );
+
+                    Bind(
+                        typeof(GlowGrid).GetMethod(
+                            "GroundGlowAt",
+                            new[] { typeof(IntVec3), typeof(bool) }
+                        ),
+                        nameof(GlowPre),
+                        nameof(GlowPost)
+                    );
                 }
+
                 if (ConflictGuard.AllowStatAndReachCache && _reachMapGetter != null)
-                    Bind(typeof(Reachability).GetMethod("CanReach", new[] { typeof(IntVec3), typeof(LocalTargetInfo), typeof(PathEndMode), typeof(TraverseParms) }), nameof(ReachPre), nameof(ReachPost));
-                // Кэш Room.GetStat — новый в v2.1
-                Bind(typeof(Room).GetMethod("GetStat", new[] { typeof(StatDef) }), nameof(RoomStatsPre), nameof(RoomStatsPost));
+                {
+                    Bind(
+                        typeof(Reachability).GetMethod(
+                            "CanReach",
+                            new[]
+                            {
+                                typeof(IntVec3),
+                                typeof(LocalTargetInfo),
+                                typeof(PathEndMode),
+                                typeof(TraverseParms)
+                            }
+                        ),
+                        nameof(ReachPre),
+                        nameof(ReachPost)
+                    );
+                }
+
+                Bind(
+                    typeof(Room).GetMethod(
+                        "GetStat",
+                        new[] { typeof(StatDef) }
+                    ),
+                    nameof(RoomStatsPre),
+                    nameof(RoomStatsPost)
+                );
+
                 _patched = true;
-                SafeLogger.Info($"[SvarkaTurbo v2.1] Fast-Path активен: ускорителей = {count}.");
+
+                SafeLogger.Info($"[SvarkaTurbo v2.2.0] Fast-Path активен: ускорителей = {count}.");
             });
         }
 
-        private static long Key(int id, IntVec3 c) => (((long)id << 32) | ((uint)(c.x & 0xFFFF) << 16) | (uint)(c.z & 0xFFFF)) | 1L;
-        private static long SightKey(int mapId, IntVec3 s, IntVec3 e) => (((long)(mapId & 0xFF) << 56) | ((long)(s.x & 0x3FF) << 46) | ((long)(s.z & 0x3FF) << 36) | ((long)(e.x & 0x3FF) << 26) | ((long)(e.z & 0x3FF) << 16)) | 1L;
-        private static long ReachKey(int mapId, IntVec3 s, LocalTargetInfo d, PathEndMode m, TraverseMode tm) => (((long)(mapId & 0xFF) << 56) | ((long)(s.x & 0x3FF) << 46) | ((long)(s.z & 0x3FF) << 36) | ((long)(d.Cell.x & 0x3FF) << 26) | ((long)(d.Cell.z & 0x3FF) << 16) | ((long)((int)m & 0xFF) << 8) | (uint)((int)tm & 0xFF)) | 1L;
-        // RoomStatsKey: [roomId:32][statDefHash:32] | 1
-        private static long RoomStatsKey(int roomId, int statDefHash) => (((long)roomId << 32) | (uint)statDefHash) | 1L;
+        private static int CurrentTick => Find.TickManager?.TicksGame ?? 0;
+
+        private static bool TryCellKey(int mapId, IntVec3 c, out long key)
+        {
+            key = 0;
+
+            if (mapId < 0 || c.x < 0 || c.z < 0 || c.x > CellCoordMask || c.z > CellCoordMask)
+                return false;
+
+            key = ((long)mapId << CellMapShift)
+                | ((long)(c.x & CellCoordMask) << CellXShift)
+                | ((long)(c.z & CellCoordMask) << CellZShift)
+                | 1L;
+
+            return true;
+        }
+
+        private static bool TrySightKey(int mapId, IntVec3 start, IntVec3 end, out long key)
+        {
+            key = 0;
+
+            if (mapId < 0 || mapId > SightMapMask)
+                return false;
+
+            if (start.x < 0 || start.x > SightCoordMask ||
+                start.z < 0 || start.z > SightCoordMask ||
+                end.x < 0 || end.x > SightCoordMask ||
+                end.z < 0 || end.z > SightCoordMask)
+            {
+                return false;
+            }
+
+            key = ((long)(mapId & SightMapMask) << SightMapShift)
+                | ((long)(start.x & SightCoordMask) << SightStartXShift)
+                | ((long)(start.z & SightCoordMask) << SightStartZShift)
+                | ((long)(end.x & SightCoordMask) << SightEndXShift)
+                | ((long)(end.z & SightCoordMask) << SightEndZShift)
+                | 1L;
+
+            return true;
+        }
+
+        private static bool TryReachKey(
+            int mapId,
+            IntVec3 start,
+            LocalTargetInfo dest,
+            PathEndMode peMode,
+            TraverseMode traverseMode,
+            out long key)
+        {
+            key = 0;
+
+            if (mapId < 0 || mapId > ReachMapMask)
+                return false;
+
+            if (!dest.IsValid)
+                return false;
+
+            IntVec3 destCell = dest.Cell;
+
+            if (start.x < 0 || start.x > ReachCoordMask ||
+                start.z < 0 || start.z > ReachCoordMask ||
+                destCell.x < 0 || destCell.x > ReachCoordMask ||
+                destCell.z < 0 || destCell.z > ReachCoordMask)
+            {
+                return false;
+            }
+
+            int pe = (int)peMode;
+            int tm = (int)traverseMode;
+
+            if (pe < 0 || pe > ReachModeMask || tm < 0 || tm > ReachModeMask)
+                return false;
+
+            key = ((long)(mapId & ReachMapMask) << ReachMapShift)
+                | ((long)(start.x & ReachCoordMask) << ReachStartXShift)
+                | ((long)(start.z & ReachCoordMask) << ReachStartZShift)
+                | ((long)(destCell.x & ReachCoordMask) << ReachDestXShift)
+                | ((long)(destCell.z & ReachCoordMask) << ReachDestZShift)
+                | ((long)(pe & ReachModeMask) << ReachPeShift)
+                | ((long)(tm & ReachModeMask) << ReachTmShift)
+                | 1L;
+
+            return true;
+        }
+
+        private static long MakeCompositeKey(int a, int b)
+        {
+            // 31 бит на первый параметр, 31 бит на второй, 1 бит-тег.
+            // Это безопаснее, чем старый вариант с "| 1L" поверх полного хэша.
+            return ((long)(a & 0x7FFFFFFF) << 32)
+                 | ((long)(b & 0x7FFFFFFF) << 1)
+                 | 1L;
+        }
+
+        private static long RoomStatsKey(int roomId, int statDefHash)
+        {
+            return MakeCompositeKey(roomId, statDefHash);
+        }
 
         private static bool TryGet<T>(ConcurrentDictionary<long, Timed<T>> map, long key, out T val)
         {
-            if (map.TryGetValue(key, out var e) && (Find.TickManager?.TicksGame ?? 0) < e.Exp)
-            { val = e.Val; Interlocked.Increment(ref _cacheHits); return true; }
-            val = default; return false;
+            int now = CurrentTick;
+
+            if (map.TryGetValue(key, out var e) && now < e.Exp)
+            {
+                val = e.Val;
+                Interlocked.Increment(ref _cacheHits);
+                return true;
+            }
+
+            val = default;
+            return false;
         }
-        private static void Put<T>(ConcurrentDictionary<long, Timed<T>> map, long key, T val, int ttl) => map[key] = new Timed<T>(val, (Find.TickManager?.TicksGame ?? 0) + ttl);
+
+        private static void Put<T>(ConcurrentDictionary<long, Timed<T>> map, long key, T val, int ttl)
+        {
+            int now = CurrentTick;
+            int exp = now + ttl;
+
+            if (exp < now)
+                exp = int.MaxValue;
+
+            map[key] = new Timed<T>(val, exp);
+        }
 
         private static void WildlifeWanderPost(Pawn pawn, Job __result)
         {
-            if (__result != null && pawn?.Map != null && AsyncWildlifeGrid.IsDistantWild(pawn.Map.uniqueID, pawn.thingIDNumber))
-            { __result.expiryInterval = Math.Max(__result.expiryInterval, 240) * 2; Interlocked.Increment(ref _throttledCalls); }
+            if (__result == null || pawn?.Map == null)
+                return;
+
+            if (!AsyncWildlifeGrid.IsDistantWild(pawn.Map.uniqueID, pawn.thingIDNumber))
+                return;
+
+            int interval = Math.Max(__result.expiryInterval, 240);
+
+            __result.expiryInterval = interval > int.MaxValue / 2
+                ? int.MaxValue
+                : interval * 2;
+
+            Interlocked.Increment(ref _throttledCalls);
         }
+
         private static bool FightEnemyPre(Pawn pawn, ref Job __result)
         {
-            if (pawn?.Map != null && pawn.Faction == Faction.OfPlayer && AsyncThreatGrid.TryGetNearestThreatDistSq(pawn.Map.uniqueID, pawn.thingIDNumber, out int distSq) && distSq > 3600 && ((Find.TickManager?.TicksGame ?? 0) + pawn.thingIDNumber) % 2 != 0)
-            { __result = null; Interlocked.Increment(ref _throttledCalls); return false; }
+            if (pawn?.Map == null || pawn.Faction != Faction.OfPlayer)
+                return true;
+
+            if (!AsyncThreatGrid.TryGetNearestThreatDistSq(
+                    pawn.Map.uniqueID,
+                    pawn.thingIDNumber,
+                    out int distSq))
+            {
+                return true;
+            }
+
+            int thresholdSq = AsyncThreatGrid.GetAdaptiveThresholdSq(pawn.Map.uniqueID);
+            int now = CurrentTick;
+
+            if (distSq > thresholdSq && (((long)now + pawn.thingIDNumber) % 2L) != 0L)
+            {
+                __result = null;
+                Interlocked.Increment(ref _throttledCalls);
+                return false;
+            }
+
             return true;
         }
+
         private static bool DoBillPre(Bill bill, Pawn pawn, ref bool __result, ref long __state)
         {
-            if (bill == null || pawn?.Map == null) return true;
-            long key = (((long)pawn.Map.uniqueID << 32) | (uint)bill.GetUniqueLoadID().GetHashCode()) | 1L;
-            if (_failedBillExpire.TryGetValue(key, out int exp) && (Find.TickManager?.TicksGame ?? 0) < exp)
-            { __result = false; Interlocked.Increment(ref _cacheHits); return false; }
-            __state = key; return true;
-        }
-        private static void DoBillPost(bool __result, long __state) { if (__state == 0) return; if (!__result) _failedBillExpire[__state] = (Find.TickManager?.TicksGame ?? 0) + 45; else _failedBillExpire.TryRemove(__state, out _); }
-        private static bool ApparelPre(Pawn pawn, ref Job __result, ref int __state)
-        {
-            if (pawn == null) return true;
-            if (_failedApparelExpire.TryGetValue(pawn.thingIDNumber, out int exp) && (Find.TickManager?.TicksGame ?? 0) < exp)
-            { __result = null; Interlocked.Increment(ref _cacheHits); return false; }
-            __state = pawn.thingIDNumber; return true;
-        }
-        private static void ApparelPost(Job __result, int __state) { if (__state == 0) return; if (__result == null) _failedApparelExpire[__state] = (Find.TickManager?.TicksGame ?? 0) + 150; else _failedApparelExpire.TryRemove(__state, out _); }
-        private static bool SightPre(IntVec3 start, IntVec3 end, Map map, Func<IntVec3, bool> validator, ref bool __result, ref long __state) => map == null || validator != null || !TryGet(_sightCache, __state = SightKey(map.uniqueID, start, end), out __result);
-        private static void SightPost(bool __result, long __state) { if (__state != 0) Put(_sightCache, __state, __result, 18); }
-        private static bool TempPre(IntVec3 c, Map map, ref float __result, ref long __state) => map == null || !TryGet(_tempCache, __state = Key(map.uniqueID, c), out __result);
-        private static void TempPost(float __result, long __state) { if (__state != 0) Put(_tempCache, __state, __result, 30); }
-        private static bool BeautyPre(IntVec3 c, Map map, ref float __result, ref long __state) => map == null || !TryGet(_beautyCache, __state = Key(map.uniqueID, c), out __result);
-        private static void BeautyPost(float __result, long __state) { if (__state != 0) Put(_beautyCache, __state, __result, 60); }
-        private static bool GlowPre(GlowGrid __instance, IntVec3 c, bool ignoreCavePlants, ref float __result, ref long __state) => __instance == null || ignoreCavePlants || !TryGet(_glowCache, __state = Key(__instance.GetHashCode(), c), out __result);
-        private static void GlowPost(float __result, long __state) { if (__state != 0) Put(_glowCache, __state, __result, 45); }
-        private static bool ReachPre(Reachability __instance, IntVec3 start, LocalTargetInfo dest, PathEndMode peMode, TraverseParms traverseParams, ref bool __result, ref long __state)
-        {
-            if (traverseParams.pawn != null || !dest.IsValid || __instance == null) return true;
-            Map map = _reachMapGetter(__instance);
-            return map == null || !TryGet(_reachCache, __state = ReachKey(map.uniqueID, start, dest, peMode, traverseParams.mode), out __result);
-        }
-        private static void ReachPost(bool __result, long __state) { if (__state != 0) Put(_reachCache, __state, __result, 45); }
+            __state = 0;
 
-        // ===== RoomStats кэш =====
-        private static bool RoomStatsPre(Room __instance, StatDef stat, ref float __result, ref long __state)
-        {
-            if (__instance == null || stat == null) return true;
-            __state = RoomStatsKey(__instance.ID, stat.GetHashCode());
-            return !TryGet(_roomStatsCache, __state, out __result);
-        }
-        private static void RoomStatsPost(float __result, long __state)
-        {
-            if (__state != 0)
+            if (bill == null || pawn?.Map == null)
+                return true;
+
+            long key = MakeCompositeKey(
+                pawn.Map.uniqueID,
+                bill.GetUniqueLoadID().GetHashCode()
+            );
+
+            if (_failedBillExpire.TryGetValue(key, out int exp) && CurrentTick < exp)
             {
-                int ttl = TurboMod.Settings?.RoomStatsCacheTicks ?? 45;
-                Put(_roomStatsCache, __state, __result, ttl);
+                __result = false;
+                Interlocked.Increment(ref _cacheHits);
+                return false;
+            }
+
+            __state = key;
+            return true;
+        }
+
+        private static void DoBillPost(bool __result, long __state)
+        {
+            if (__state == 0)
+                return;
+
+            if (__result)
+            {
+                _failedBillExpire.TryRemove(__state, out _);
+            }
+            else
+            {
+                _failedBillExpire[__state] = CurrentTick + 45;
             }
         }
 
-        private static void Sweep<T>(ConcurrentDictionary<long, Timed<T>> map, int now) { foreach (var kv in map) if (now >= kv.Value.Exp) map.TryRemove(kv.Key, out _); }
+        private static bool ApparelPre(Pawn pawn, ref Job __result, ref int __state)
+        {
+            __state = 0;
+
+            if (pawn == null)
+                return true;
+
+            if (_failedApparelExpire.TryGetValue(pawn.thingIDNumber, out int exp) && CurrentTick < exp)
+            {
+                __result = null;
+                Interlocked.Increment(ref _cacheHits);
+                return false;
+            }
+
+            __state = pawn.thingIDNumber;
+            return true;
+        }
+
+        private static void ApparelPost(Job __result, int __state)
+        {
+            if (__state == 0)
+                return;
+
+            if (__result == null)
+            {
+                _failedApparelExpire[__state] = CurrentTick + 150;
+            }
+            else
+            {
+                _failedApparelExpire.TryRemove(__state, out _);
+            }
+        }
+
+        private static bool SightPre(
+            IntVec3 start,
+            IntVec3 end,
+            Map map,
+            Func<IntVec3, bool> validator,
+            ref bool __result,
+            ref long __state)
+        {
+            __state = 0;
+
+            if (map == null || validator != null)
+                return true;
+
+            if (!TrySightKey(map.uniqueID, start, end, out long key))
+                return true;
+
+            __state = key;
+            return !TryGet(_sightCache, key, out __result);
+        }
+
+        private static void SightPost(bool __result, long __state)
+        {
+            if (__state != 0)
+                Put(_sightCache, __state, __result, 18);
+        }
+
+        private static bool TempPre(IntVec3 c, Map map, ref float __result, ref long __state)
+        {
+            __state = 0;
+
+            if (map == null)
+                return true;
+
+            if (!TryCellKey(map.uniqueID, c, out long key))
+                return true;
+
+            __state = key;
+            return !TryGet(_tempCache, key, out __result);
+        }
+
+        private static void TempPost(float __result, long __state)
+        {
+            if (__state != 0)
+                Put(_tempCache, __state, __result, 30);
+        }
+
+        private static bool BeautyPre(IntVec3 c, Map map, ref float __result, ref long __state)
+        {
+            __state = 0;
+
+            if (map == null)
+                return true;
+
+            if (!TryCellKey(map.uniqueID, c, out long key))
+                return true;
+
+            __state = key;
+            return !TryGet(_beautyCache, key, out __result);
+        }
+
+        private static void BeautyPost(float __result, long __state)
+        {
+            if (__state != 0)
+                Put(_beautyCache, __state, __result, 60);
+        }
+
+        private static bool GlowPre(
+            GlowGrid __instance,
+            IntVec3 c,
+            bool ignoreCavePlants,
+            ref float __result,
+            ref long __state)
+        {
+            __state = 0;
+
+            if (__instance == null || ignoreCavePlants)
+                return true;
+
+            Map map = _glowMapGetter?.Invoke(__instance);
+
+            if (map == null)
+                return true;
+
+            if (!TryCellKey(map.uniqueID, c, out long key))
+                return true;
+
+            __state = key;
+            return !TryGet(_glowCache, key, out __result);
+        }
+
+        private static void GlowPost(float __result, long __state)
+        {
+            if (__state != 0)
+                Put(_glowCache, __state, __result, 45);
+        }
+
+        private static bool ReachPre(
+            Reachability __instance,
+            IntVec3 start,
+            LocalTargetInfo dest,
+            PathEndMode peMode,
+            TraverseParms traverseParams,
+            ref bool __result,
+            ref long __state)
+        {
+            __state = 0;
+
+            if (traverseParams.pawn != null || !dest.IsValid || __instance == null)
+                return true;
+
+            Map map = _reachMapGetter?.Invoke(__instance);
+
+            if (map == null)
+                return true;
+
+            if (!TryReachKey(
+                    map.uniqueID,
+                    start,
+                    dest,
+                    peMode,
+                    traverseParams.mode,
+                    out long key))
+            {
+                return true;
+            }
+
+            __state = key;
+            return !TryGet(_reachCache, key, out __result);
+        }
+
+        private static void ReachPost(bool __result, long __state)
+        {
+            if (__state != 0)
+                Put(_reachCache, __state, __result, 45);
+        }
+
+        private static bool RoomStatsPre(Room __instance, StatDef stat, ref float __result, ref long __state)
+        {
+            __state = 0;
+
+            if (__instance == null || stat == null)
+                return true;
+
+            __state = RoomStatsKey(__instance.ID, stat.GetHashCode());
+            return !TryGet(_roomStatsCache, __state, out __result);
+        }
+
+        private static void RoomStatsPost(float __result, long __state)
+        {
+            if (__state == 0)
+                return;
+
+            int ttl = TurboMod.Settings?.GetRoomStatsCacheTicks() ?? 45;
+            Put(_roomStatsCache, __state, __result, ttl);
+        }
+
+        private static void Sweep<T>(ConcurrentDictionary<long, Timed<T>> map, int now)
+        {
+            foreach (var kv in map)
+            {
+                if (now >= kv.Value.Exp)
+                    map.TryRemove(kv.Key, out _);
+            }
+        }
 
         public static void CleanupExpired(int now)
         {
-            if (now <= 0) return;
-            Sweep(_tempCache, now); Sweep(_beautyCache, now); Sweep(_glowCache, now); Sweep(_reachCache, now); Sweep(_sightCache, now); Sweep(_roomStatsCache, now);
-            foreach (var kv in _failedBillExpire) if (now >= kv.Value) _failedBillExpire.TryRemove(kv.Key, out _);
-            foreach (var kv in _failedApparelExpire) if (now >= kv.Value) _failedApparelExpire.TryRemove(kv.Key, out _);
+            if (now <= 0)
+                return;
+
+            Sweep(_tempCache, now);
+            Sweep(_beautyCache, now);
+            Sweep(_glowCache, now);
+            Sweep(_reachCache, now);
+            Sweep(_sightCache, now);
+            Sweep(_roomStatsCache, now);
+
+            foreach (var kv in _failedBillExpire)
+            {
+                if (now >= kv.Value)
+                    _failedBillExpire.TryRemove(kv.Key, out _);
+            }
+
+            foreach (var kv in _failedApparelExpire)
+            {
+                if (now >= kv.Value)
+                    _failedApparelExpire.TryRemove(kv.Key, out _);
+            }
         }
 
         public static void ClearCaches()
         {
-            _tempCache.Clear(); _beautyCache.Clear(); _glowCache.Clear(); _reachCache.Clear(); _sightCache.Clear(); _roomStatsCache.Clear();
-            _failedBillExpire.Clear(); _failedApparelExpire.Clear();
+            _tempCache.Clear();
+            _beautyCache.Clear();
+            _glowCache.Clear();
+            _reachCache.Clear();
+            _sightCache.Clear();
+            _roomStatsCache.Clear();
+
+            _failedBillExpire.Clear();
+            _failedApparelExpire.Clear();
         }
     }
 }

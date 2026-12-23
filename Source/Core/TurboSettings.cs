@@ -39,31 +39,73 @@ namespace SvarkaTurbo.Core
         [SvarkaSetting("Автоматическая оптимизация памяти (.NET 10 GC)")]
         public bool EnableMemoryGuard = false;
 
-        // ===== НОВОЕ v2.1: Кэш RoomStats =====
         [SvarkaSetting("Кэш статистики комнат (тики, 15-120)", 15f, 120f)]
         public int RoomStatsCacheTicks = 45;
+
+        // ===== НОВОЕ v2.2.0 =====
+
+        [SvarkaSetting("Объединённый сканер пешек (AsyncPawnBoard)")]
+        public bool EnableAsyncPawnBoard = true;
+
+        [SvarkaSetting("Интервал объединённого сканера пешек (тики)", 10f, 240f)]
+        public int PawnBoardRefreshTicks = 30;
+
+        [SvarkaSetting("Улучшенный радар угроз (ThreatGrid v2)")]
+        public bool EnableThreatGridV2 = true;
+
+        [SvarkaSetting("Улучшенный контроль диких животных (хищники не троттлятся)")]
+        public bool EnableWildlifeGridV2 = true;
+
+        [SvarkaSetting("Умная фоновая очистка кэшей")]
+        public bool EnableSmartCacheJanitor = true;
 
         public static int GetRecommendedThreadCount()
         {
             int cores = Math.Max(1, Environment.ProcessorCount);
-            if (cores <= 2) return 1;
-            if (cores <= 4) return cores - 1;
-            if (cores <= 8) return Math.Min(6, cores - 1);
+
+            if (cores <= 2)
+                return 1;
+
+            if (cores <= 4)
+                return cores - 1;
+
+            if (cores <= 8)
+                return Math.Min(6, cores - 1);
+
             return Math.Min(8, cores - 2);
         }
 
         public int GetEffectiveThreadCount()
         {
             int cores = Math.Max(1, Environment.ProcessorCount);
+
             if (AutoDetectCpuThreads)
                 return GetRecommendedThreadCount();
+
             int safeMax = cores > 1 ? cores - 1 : 1;
+
             return Math.Clamp(ManualWorkerThreads, 1, safeMax);
+        }
+
+        public int GetThreatRefreshTicks()
+        {
+            return Math.Clamp(ThreatRefreshTicks, 10, 240);
+        }
+
+        public int GetRoomStatsCacheTicks()
+        {
+            return Math.Clamp(RoomStatsCacheTicks, 15, 120);
+        }
+
+        public int GetPawnBoardRefreshTicks()
+        {
+            return Math.Clamp(PawnBoardRefreshTicks, 10, 240);
         }
 
         public override void ExposeData()
         {
             base.ExposeData();
+
             Scribe_Values.Look(ref AutoDetectCpuThreads, "AutoDetectCpuThreads", true);
             Scribe_Values.Look(ref ManualWorkerThreads, "ManualWorkerThreads", GetRecommendedThreadCount());
             Scribe_Values.Look(ref EnableSpeed3Boost, "EnableSpeed3Boost", true);
@@ -75,8 +117,19 @@ namespace SvarkaTurbo.Core
             Scribe_Values.Look(ref EnableXmlTickOptimization, "EnableXmlTickOptimization", true);
             Scribe_Values.Look(ref EnableWorkGiverOptimization, "EnableWorkGiverOptimization", true);
             Scribe_Values.Look(ref EnableMemoryGuard, "EnableMemoryGuard", false);
-            // Новое v2.1
             Scribe_Values.Look(ref RoomStatsCacheTicks, "RoomStatsCacheTicks", 45);
+
+            // v2.2.0
+            Scribe_Values.Look(ref EnableAsyncPawnBoard, "EnableAsyncPawnBoard", true);
+            Scribe_Values.Look(ref PawnBoardRefreshTicks, "PawnBoardRefreshTicks", 30);
+            Scribe_Values.Look(ref EnableThreatGridV2, "EnableThreatGridV2", true);
+            Scribe_Values.Look(ref EnableWildlifeGridV2, "EnableWildlifeGridV2", true);
+            Scribe_Values.Look(ref EnableSmartCacheJanitor, "EnableSmartCacheJanitor", true);
+
+            ManualWorkerThreads = Math.Clamp(ManualWorkerThreads, 1, 16);
+            ThreatRefreshTicks = Math.Clamp(ThreatRefreshTicks, 10, 240);
+            RoomStatsCacheTicks = Math.Clamp(RoomStatsCacheTicks, 15, 120);
+            PawnBoardRefreshTicks = Math.Clamp(PawnBoardRefreshTicks, 10, 240);
         }
     }
 }

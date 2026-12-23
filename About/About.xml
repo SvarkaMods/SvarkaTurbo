@@ -18,7 +18,7 @@
 <li>Ludeon.RimWorld</li>
 <li>SvarkaMods.SvarkaLib</li>
 </loadAfter>
-<description><![CDATA[<color=#F97316><b>⚡ SVARKATURBO v2.1 — MULTITHREADING & TPS CORE</b></color>
+<description><![CDATA[<color=#F97316><b>⚡ SVARKATURBO v2.2.0 — MULTITHREADING & TPS CORE</b></color>
 <color=#94A3B8><i>Интеллектуальное многопоточное ядро разгона TPS/FPS и ускорения старта для RimWorld 1.7 (Waylith / .NET 10) на базе SvarkaLib v3.4.</i></color>
 <color=#38BDF8><b>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</b></color>
 <color=#FACC15><b>🚀 КЛЮЧЕВЫЕ ТЕХНОЛОГИИ УСКОРЕНИЯ</b></color>
@@ -34,7 +34,7 @@
 <color=#FACC15><b>🛡️ УМНАЯ ЗАЩИТА И СОВМЕСТИМОСТЬ</b></color>
 • <color=#38BDF8><b>Auto-CPU Topology:</b></color> сам определяет число ядер и оставляет свободный поток под рендер и главный цикл игры.
 • <color=#38BDF8><b>ConflictGuard:</b></color> полная синергия с <i>Performance Girl</i>, <i>RocketMan</i> и <i>RuntimeGC</i> — автоматическая уступка дублирующих кэшей.
-• <color=#38BDF8><b>Zero-Leak GC:</b></color> фоновая очистка устаревших записей кэша без нагрузки на главный поток и 0% риска для сохранений.
+• <color=#38BDF8><b>Zero-Leak GC:</b></color> фоновая очистка устаревших записей кэша без нагрузки на главный поток и минимальным риска для сохранений.
 • <color=#38BDF8><b>Odyssey-safe:</b></color> инвалидация кэшей при reload карты (защита от переиспользования uniqueID).
 • <color=#38BDF8><b>ArrayPool:</b></color> нулевые аллокации буферов в массовых боях — меньше фризов от GC.
 • <color=#38BDF8><b>Адаптивный порог:</b></color> троттлинг ИИ боя зависит от числа врагов (умнее, чем фиксированное значение).
