@@ -1,11 +1,10 @@
 ﻿# ⚡ SvarkaTurbo v2.2.0 — Multithreading & TPS Core for RimWorld 1.7
 
-https://img.shields.io/badge/Version-2.2.0-blue
-https://img.shields.io/badge/License-MIT-green
-https://img.shields.io/badge/Framework-SvarkaLib_3.4+-orange
+![Version](https://img.shields.io/badge/Version-2.2.0-blue)
+![License](https://img.shields.io/badge/License-MIT-green)
+![Framework](https://img.shields.io/badge/Framework-SvarkaLib_3.4%2B-orange)
 
 **SvarkaTurbo v2.2.0** — это высокопроизводительное, потокобезопасное ядро оптимизации TPS/FPS и ускорения загрузки для **RimWorld 1.7 (Waylith Engine / .NET 10)**, построенное на базе фреймворка [SvarkaLib v3.4.0+](https://github.com).
-
 Мод спроектирован специально для тяжёлых сборок модов (50–300+ модов) и многоядерных процессоров с невысокой частотой на ядро: он выносит тяжёлые вычисления на свободные ядра ЦП, кэширует ресурсоёмкие проверки в бою и на базе, и при этом сохраняет минимальный риск поломки сохранений.
 
 ---
