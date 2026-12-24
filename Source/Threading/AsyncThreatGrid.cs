@@ -1,4 +1,6 @@
 ﻿using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Threading;
 using SvarkaTurbo.Core;
 
 namespace SvarkaTurbo.Threading
@@ -13,7 +15,19 @@ namespace SvarkaTurbo.Threading
 
     public static class AsyncThreatGrid
     {
-        private static readonly ConcurrentDictionary<int, ConcurrentDictionary<int, int>> _nearestThreatDistSqByMap = new();
+        private sealed class ThreatDoubleBuffer
+        {
+            public readonly Dictionary<int, int> BufferA = new Dictionary<int, int>(32);
+            public readonly Dictionary<int, int> BufferB = new Dictionary<int, int>(32);
+            public Dictionary<int, int> Active;
+
+            public ThreatDoubleBuffer()
+            {
+                Active = BufferA;
+            }
+        }
+
+        private static readonly ConcurrentDictionary<int, ThreatDoubleBuffer> _nearestThreatDistSqByMap = new();
         private static readonly ConcurrentDictionary<int, int> _threatCountByMap = new();
         private static readonly ConcurrentDictionary<int, ThreatLevel> _threatLevelByMap = new();
 
@@ -21,26 +35,21 @@ namespace SvarkaTurbo.Threading
         {
             distSq = int.MaxValue;
 
-            if (_nearestThreatDistSqByMap.TryGetValue(mapUniqueId, out var mapCache))
-                return mapCache.TryGetValue(seekerId, out distSq);
+            if (!_nearestThreatDistSqByMap.TryGetValue(mapUniqueId, out var db))
+                return false;
 
-            return false;
+            var dict = Volatile.Read(ref db.Active);
+            return dict != null && dict.TryGetValue(seekerId, out distSq);
         }
 
         public static int GetThreatCount(int mapUniqueId)
         {
-            if (_threatCountByMap.TryGetValue(mapUniqueId, out int count))
-                return count;
-
-            return 0;
+            return _threatCountByMap.TryGetValue(mapUniqueId, out int count) ? count : 0;
         }
 
         public static ThreatLevel GetThreatLevel(int mapUniqueId)
         {
-            if (_threatLevelByMap.TryGetValue(mapUniqueId, out ThreatLevel level))
-                return level;
-
-            return ThreatLevel.None;
+            return _threatLevelByMap.TryGetValue(mapUniqueId, out ThreatLevel level) ? level : ThreatLevel.None;
         }
 
         public static int GetAdaptiveThresholdSq(int mapUniqueId)
@@ -61,18 +70,25 @@ namespace SvarkaTurbo.Threading
             return 4900;
         }
 
-        public static void UpdateMap(
-            int mapUniqueId,
-            ConcurrentDictionary<int, int> nearestThreatDistSq,
-            int threatCount)
+        public static Dictionary<int, int> AcquireBackBuffer(int mapUniqueId)
         {
-            if (nearestThreatDistSq == null)
+            var db = _nearestThreatDistSqByMap.GetOrAdd(mapUniqueId, _ => new ThreatDoubleBuffer());
+            var active = Volatile.Read(ref db.Active);
+            var back = ReferenceEquals(active, db.BufferA) ? db.BufferB : db.BufferA;
+            back.Clear();
+            return back;
+        }
+
+        public static void PublishBackBuffer(int mapUniqueId, Dictionary<int, int> backBuffer, int threatCount)
+        {
+            if (backBuffer == null)
             {
                 InvalidateMap(mapUniqueId);
                 return;
             }
 
-            _nearestThreatDistSqByMap[mapUniqueId] = nearestThreatDistSq;
+            var db = _nearestThreatDistSqByMap.GetOrAdd(mapUniqueId, _ => new ThreatDoubleBuffer());
+            Volatile.Write(ref db.Active, backBuffer);
             _threatCountByMap[mapUniqueId] = threatCount;
             _threatLevelByMap[mapUniqueId] = CalculateThreatLevel(threatCount);
         }

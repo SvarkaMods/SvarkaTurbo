@@ -34,8 +34,9 @@ mkdir "%TARGET_MOD_DIR%\1.7\Patches"
 
 xcopy /y /q "..\About\*" "%TARGET_MOD_DIR%\About\" >nul
 copy /y "..\1.7\Assemblies\SvarkaTurbo.dll" "%TARGET_MOD_DIR%\1.7\Assemblies\" >nul
-xcopy /y /q "..\1.7\Defs\*" "%TARGET_MOD_DIR%\1.7\Defs\" >nul
-xcopy /y /q "..\1.7\Patches\*" "%TARGET_MOD_DIR%\1.7\Patches\" >nul
+if exist "..\1.7\Defs\*" xcopy /y /q "..\1.7\Defs\*" "%TARGET_MOD_DIR%\1.7\Defs\" >nul
+if exist "..\1.7\Patches\*" xcopy /y /q "..\1.7\Patches\*" "%TARGET_MOD_DIR%\1.7\Patches\" >nul
+if exist "..\SvarkaChangelog.xml" copy /y "..\SvarkaChangelog.xml" "%TARGET_MOD_DIR%\" >nul
 
 echo [SvarkaTurbo] Activating svarkamods.svarkaturbo in ModsConfig.xml...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
@@ -48,10 +49,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
     "  }; " ^
     "  $newNode = $xml.CreateElement('li'); " ^
     "  $newNode.InnerText = 'svarkamods.svarkaturbo'; " ^
-    "  $libNode = $active.SelectNodes('li') | Where-Object { $_.InnerText -eq 'svarkamods.svarkalib' } | Select-Object -First 1; " ^
-    "  if ($libNode) { [void]$active.InsertAfter($newNode, $libNode) } else { [void]$active.AppendChild($newNode) }; " ^
+    "  [void]$active.AppendChild($newNode); " ^
     "  $xml.Save($cfg); " ^
-    "  Write-Host '[SUCCESS] SvarkaTurbo v2.1 deployed cleanly!' -ForegroundColor Green; " ^
+    "  Write-Host '[SUCCESS] SvarkaTurbo v2.3.0 deployed cleanly!' -ForegroundColor Green; " ^
     "} else { Write-Host '[WARN] ModsConfig.xml not found, activate manually in game.' -ForegroundColor Yellow }"
 
 pause

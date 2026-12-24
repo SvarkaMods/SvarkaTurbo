@@ -11,6 +11,7 @@ using SvarkaTurbo.Threading;
 using Verse;
 using Verse.AI;
 
+
 namespace SvarkaTurbo.Optimization
 {
     public static class HarmonyFastPath
@@ -18,6 +19,8 @@ namespace SvarkaTurbo.Optimization
         private static bool _patched;
         private static long _cacheHits;
         private static long _throttledCalls;
+
+        private const int MaxCacheEntries = 100_000;
 
         private readonly record struct Timed<T>(T Val, int Exp);
 
@@ -38,29 +41,23 @@ namespace SvarkaTurbo.Optimization
         private static readonly Func<GlowGrid, Map> _glowMapGetter =
             FastCache.CreateFieldGetter<GlowGrid, Map>("map");
 
-        // ===== Безопасная упаковка ключей =====
-        //
-        // Важно:
-        // - ключ не должен терять младшие биты полезных данных;
-        // - бит 0 используется как тег "ключ действителен";
-        // - если данные не влезают в безопасную упаковку, кэш пропускается.
-
-        private const int CellCoordMask = 0x7FFF;      // 15 бит на координату
+        private const int CellCoordMask = 0x7FFF;
         private const int CellXShift = 16;
         private const int CellZShift = 1;
         private const int CellMapShift = 31;
 
-        private const int SightCoordMask = 0x3FF;      // 10 бит на координату
-        private const int SightMapMask = 0x7FFFFF;     // 23 бита на mapId
-        private const int SightMapShift = 41;
-        private const int SightStartXShift = 31;
-        private const int SightStartZShift = 21;
-        private const int SightEndXShift = 11;
-        private const int SightEndZShift = 1;
+        private const int SightCoordMask = 0x3FF;
+        private const int SightMapMask = 0x3FFFFF;
+        private const int SightMapShift = 42;
+        private const int SightStartXShift = 32;
+        private const int SightStartZShift = 22;
+        private const int SightEndXShift = 12;
+        private const int SightEndZShift = 2;
+        private const long SightSkipCellBit = 2L;
 
-        private const int ReachCoordMask = 0x3FF;      // 10 бит на координату
-        private const int ReachMapMask = 0x1FFFF;      // 17 бит на mapId
-        private const int ReachModeMask = 0x7;         // 3 бита на enum-режим
+        private const int ReachCoordMask = 0x3FF;
+        private const int ReachMapMask = 0x1FFFF;
+        private const int ReachModeMask = 0x7;
         private const int ReachMapShift = 47;
         private const int ReachStartXShift = 37;
         private const int ReachStartZShift = 27;
@@ -170,12 +167,24 @@ namespace SvarkaTurbo.Optimization
                     nameof(ApparelPost)
                 );
 
-                Bind(
-                    typeof(GenSight).GetMethods(BindingFlags.Public | BindingFlags.Static)
-                        .FirstOrDefault(m => m.Name == "LineOfSight" && m.GetParameters().Length == 7),
-                    nameof(SightPre),
-                    nameof(SightPost)
+                MethodInfo sightMethod = typeof(GenSight).GetMethod(
+                    "LineOfSight",
+                    BindingFlags.Public | BindingFlags.Static,
+                    null,
+                    new[]
+                    {
+                        typeof(IntVec3),
+                        typeof(IntVec3),
+                        typeof(Map),
+                        typeof(bool),
+                        typeof(Func<IntVec3, bool>),
+                        typeof(int),
+                        typeof(int)
+                    },
+                    null
                 );
+
+                Bind(sightMethod, nameof(SightPre), nameof(SightPost));
 
                 if (!ConflictGuard.HasPerformanceGirl)
                 {
@@ -236,7 +245,7 @@ namespace SvarkaTurbo.Optimization
 
                 _patched = true;
 
-                SafeLogger.Info($"[SvarkaTurbo v2.2.0] Fast-Path активен: ускорителей = {count}.");
+                SafeLogger.Info($"[SvarkaTurbo v2.3.0] Fast-Path активен: ускорителей = {count}.");
             });
         }
 
@@ -257,7 +266,7 @@ namespace SvarkaTurbo.Optimization
             return true;
         }
 
-        private static bool TrySightKey(int mapId, IntVec3 start, IntVec3 end, out long key)
+        private static bool TrySightKey(int mapId, IntVec3 start, IntVec3 end, bool skipFirstCell, out long key)
         {
             key = 0;
 
@@ -265,7 +274,7 @@ namespace SvarkaTurbo.Optimization
                 return false;
 
             if (start.x < 0 || start.x > SightCoordMask ||
-                start.z < 0 || start.z > SightCoordMask ||
+                                start.z < 0 || start.z > SightCoordMask ||
                 end.x < 0 || end.x > SightCoordMask ||
                 end.z < 0 || end.z > SightCoordMask)
             {
@@ -277,6 +286,7 @@ namespace SvarkaTurbo.Optimization
                 | ((long)(start.z & SightCoordMask) << SightStartZShift)
                 | ((long)(end.x & SightCoordMask) << SightEndXShift)
                 | ((long)(end.z & SightCoordMask) << SightEndZShift)
+                | (skipFirstCell ? SightSkipCellBit : 0L)
                 | 1L;
 
             return true;
@@ -328,16 +338,9 @@ namespace SvarkaTurbo.Optimization
 
         private static long MakeCompositeKey(int a, int b)
         {
-            // 31 бит на первый параметр, 31 бит на второй, 1 бит-тег.
-            // Это безопаснее, чем старый вариант с "| 1L" поверх полного хэша.
             return ((long)(a & 0x7FFFFFFF) << 32)
                  | ((long)(b & 0x7FFFFFFF) << 1)
                  | 1L;
-        }
-
-        private static long RoomStatsKey(int roomId, int statDefHash)
-        {
-            return MakeCompositeKey(roomId, statDefHash);
         }
 
         private static bool TryGet<T>(ConcurrentDictionary<long, Timed<T>> map, long key, out T val)
@@ -357,6 +360,9 @@ namespace SvarkaTurbo.Optimization
 
         private static void Put<T>(ConcurrentDictionary<long, Timed<T>> map, long key, T val, int ttl)
         {
+            if (map.Count > MaxCacheEntries)
+                map.Clear();
+
             int now = CurrentTick;
             int exp = now + ttl;
 
@@ -371,16 +377,24 @@ namespace SvarkaTurbo.Optimization
             if (__result == null || pawn?.Map == null)
                 return;
 
-            if (!AsyncWildlifeGrid.IsDistantWild(pawn.Map.uniqueID, pawn.thingIDNumber))
-                return;
+            if (pawn.RaceProps != null && pawn.RaceProps.Animal)
+            {
+                if (pawn.Faction == Faction.OfPlayer)
+                {
+                    __result.collideWithPawns = false;
+                }
+                else if (AsyncWildlifeGrid.IsDistantWild(pawn.Map.uniqueID, pawn.thingIDNumber))
+                {
+                    __result.collideWithPawns = false;
 
-            int interval = Math.Max(__result.expiryInterval, 240);
+                    int interval = Math.Max(__result.expiryInterval, 240);
+                    __result.expiryInterval = interval > int.MaxValue / 2
+                        ? int.MaxValue
+                        : interval * 2;
 
-            __result.expiryInterval = interval > int.MaxValue / 2
-                ? int.MaxValue
-                : interval * 2;
-
-            Interlocked.Increment(ref _throttledCalls);
+                    Interlocked.Increment(ref _throttledCalls);
+                }
+            }
         }
 
         private static bool FightEnemyPre(Pawn pawn, ref Job __result)
@@ -416,7 +430,7 @@ namespace SvarkaTurbo.Optimization
             if (bill == null || pawn?.Map == null)
                 return true;
 
-            long key = MakeCompositeKey(
+                        long key = MakeCompositeKey(
                 pawn.Map.uniqueID,
                 bill.GetUniqueLoadID().GetHashCode()
             );
@@ -427,6 +441,7 @@ namespace SvarkaTurbo.Optimization
                 Interlocked.Increment(ref _cacheHits);
                 return false;
             }
+
 
             __state = key;
             return true;
@@ -443,6 +458,9 @@ namespace SvarkaTurbo.Optimization
             }
             else
             {
+                if (_failedBillExpire.Count > MaxCacheEntries)
+                    _failedBillExpire.Clear();
+
                 _failedBillExpire[__state] = CurrentTick + 45;
             }
         }
@@ -472,6 +490,9 @@ namespace SvarkaTurbo.Optimization
 
             if (__result == null)
             {
+                if (_failedApparelExpire.Count > MaxCacheEntries)
+                    _failedApparelExpire.Clear();
+
                 _failedApparelExpire[__state] = CurrentTick + 150;
             }
             else
@@ -484,16 +505,19 @@ namespace SvarkaTurbo.Optimization
             IntVec3 start,
             IntVec3 end,
             Map map,
+            bool skipFirstCell,
             Func<IntVec3, bool> validator,
+            int halfXOffset,
+            int halfZOffset,
             ref bool __result,
             ref long __state)
         {
             __state = 0;
 
-            if (map == null || validator != null)
+            if (map == null || validator != null || halfXOffset != 0 || halfZOffset != 0)
                 return true;
 
-            if (!TrySightKey(map.uniqueID, start, end, out long key))
+            if (!TrySightKey(map.uniqueID, start, end, skipFirstCell, out long key))
                 return true;
 
             __state = key;
@@ -583,7 +607,7 @@ namespace SvarkaTurbo.Optimization
             PathEndMode peMode,
             TraverseParms traverseParams,
             ref bool __result,
-            ref long __state)
+                        ref long __state)
         {
             __state = 0;
 
@@ -623,7 +647,7 @@ namespace SvarkaTurbo.Optimization
             if (__instance == null || stat == null)
                 return true;
 
-            __state = RoomStatsKey(__instance.ID, stat.GetHashCode());
+            __state = MakeCompositeKey(__instance.ID, stat.shortHash);
             return !TryGet(_roomStatsCache, __state, out __result);
         }
 
@@ -684,3 +708,5 @@ namespace SvarkaTurbo.Optimization
         }
     }
 }
+
+

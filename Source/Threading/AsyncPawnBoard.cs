@@ -110,7 +110,6 @@ namespace SvarkaTurbo.Threading
 
             try
             {
-                // ===== Колонисты: общий снапшот для угроз и дикой природы =====
                 colonists = ArrayPool<BoardPawnEntry>.Shared.Rent(Math.Max(16, colonistsList.Count));
 
                 for (int i = 0; i < colonistsList.Count; i++)
@@ -140,7 +139,6 @@ namespace SvarkaTurbo.Threading
                     return;
                 }
 
-                // ===== Дикие животные =====
                 if (doWildlife)
                 {
                     var allPawns = map.mapPawns?.AllPawnsSpawned;
@@ -190,7 +188,6 @@ namespace SvarkaTurbo.Threading
                     }
                 }
 
-                // ===== Угрозы =====
                 if (doThreat)
                 {
                     var hostileTargets = map.attackTargetsCache?.TargetsHostileToColony;
@@ -259,69 +256,88 @@ namespace SvarkaTurbo.Threading
                     {
                         if (doThreat)
                         {
-                            var result = new ConcurrentDictionary<int, int>();
-
-                            WorkerPool.ForEachSafe(colonists, colonistLen, colonist =>
+                            int[] distResults = ArrayPool<int>.Shared.Rent(colonistLen);
+                            try
                             {
-                                if ((colonist.Flags & FlagDowned) != 0)
-                                    return;
-
-                                int bestDistSq = int.MaxValue;
-
-                                for (int j = 0; j < threatLen; j++)
+                                System.Threading.Tasks.Parallel.For(0, colonistLen, WorkerPool.GetOptions(), i =>
                                 {
-                                    var t = threats[j];
+                                    var colonist = colonists[i];
+                                    if ((colonist.Flags & FlagDowned) != 0)
+                                    {
+                                        distResults[i] = int.MaxValue;
+                                        return;
+                                    }
 
-                                    int dx = colonist.Pos.x - t.Pos.x;
-                                    int dz = colonist.Pos.z - t.Pos.z;
-                                    int distSq = dx * dx + dz * dz;
+                                    int bestDistSq = int.MaxValue;
+                                    for (int j = 0; j < threatLen; j++)
+                                    {
+                                        var t = threats[j];
+                                        int dx = colonist.Pos.x - t.Pos.x;
+                                        int dz = colonist.Pos.z - t.Pos.z;
+                                        int distSq = dx * dx + dz * dz;
+                                        if (distSq < bestDistSq)
+                                            bestDistSq = distSq;
+                                    }
+                                    distResults[i] = bestDistSq;
+                                });
 
-                                    if (distSq < bestDistSq)
-                                        bestDistSq = distSq;
+                                var backThreat = AsyncThreatGrid.AcquireBackBuffer(mapId);
+                                for (int i = 0; i < colonistLen; i++)
+                                {
+                                                                        if (distResults[i] < int.MaxValue)
+                                        backThreat[colonists[i].Id] = distResults[i];
                                 }
-
-                                if (bestDistSq < int.MaxValue)
-                                    result[colonist.Id] = bestDistSq;
-                            });
-
-                            AsyncThreatGrid.UpdateMap(mapId, result, threatLen);
+                                AsyncThreatGrid.PublishBackBuffer(mapId, backThreat, threatLen);
+                            }
+                            finally
+                            {
+                                ArrayPool<int>.Shared.Return(distResults);
+                            }
                         }
 
                         if (doWildlife)
                         {
-                            var fresh = new ConcurrentDictionary<int, bool>();
-
-                            WorkerPool.ForEachSafe(animals, animalLen, animal =>
+                            byte[] distantFlags = ArrayPool<byte>.Shared.Rent(animalLen);
+                            try
                             {
-                                bool nearColony = false;
+                                System.Threading.Tasks.Parallel.For(0, animalLen, WorkerPool.GetOptions(), i =>
+                                {
+                                    var animal = animals[i];
+                                    bool nearColony = false;
 
-                                if (v2Wildlife && (animal.Flags & FlagPredator) != 0)
-                                {
-                                    // Хищников не считаем "дальними мирными",
-                                    // чтобы не троттлить их слишком агрессивно.
-                                    nearColony = true;
-                                }
-                                else
-                                {
-                                    for (int j = 0; j < colonistLen; j++)
+                                    if (v2Wildlife && (animal.Flags & FlagPredator) != 0)
                                     {
-                                        var c = colonists[j];
-
-                                        int dx = animal.Pos.x - c.Pos.x;
-                                        int dz = animal.Pos.z - c.Pos.z;
-
-                                        if (dx * dx + dz * dz <= SafeRadiusSq)
+                                        nearColony = true;
+                                    }
+                                    else
+                                    {
+                                        for (int j = 0; j < colonistLen; j++)
                                         {
-                                            nearColony = true;
-                                            break;
+                                            var c = colonists[j];
+                                            int dx = animal.Pos.x - c.Pos.x;
+                                            int dz = animal.Pos.z - c.Pos.z;
+                                            if (dx * dx + dz * dz <= SafeRadiusSq)
+                                            {
+                                                nearColony = true;
+                                                break;
+                                            }
                                         }
                                     }
+
+                                    distantFlags[i] = nearColony ? (byte)0 : (byte)1;
+                                });
+
+                                var backWild = AsyncWildlifeGrid.AcquireBackBuffer(mapId);
+                                for (int i = 0; i < animalLen; i++)
+                                {
+                                    backWild[animals[i].Id] = distantFlags[i] != 0;
                                 }
-
-                                fresh[animal.Id] = !nearColony;
-                            });
-
-                            AsyncWildlifeGrid.UpdateMap(mapId, fresh);
+                                AsyncWildlifeGrid.PublishBackBuffer(mapId, backWild);
+                            }
+                            finally
+                            {
+                                ArrayPool<byte>.Shared.Return(distantFlags);
+                            }
                         }
                     }
                     finally
@@ -365,3 +381,4 @@ namespace SvarkaTurbo.Threading
         }
     }
 }
+

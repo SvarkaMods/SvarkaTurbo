@@ -18,16 +18,6 @@
           </match>
         </li>
 
-        <li Class="PatchOperationConditional">
-          <xpath>/Defs/JobDef[defName="GotoWander"][not(collideWithPawns)]</xpath>
-          <match Class="PatchOperationAdd">
-            <xpath>/Defs/JobDef[defName="GotoWander"][not(collideWithPawns)]</xpath>
-            <value>
-              <collideWithPawns>false</collideWithPawns>
-            </value>
-          </match>
-        </li>
-
       </operations>
     </match>
   </Operation>
@@ -40,9 +30,9 @@
       <operations>
 
         <li Class="PatchOperationConditional">
-          <xpath>/Defs/WorkGiverDef[defName="CleanClearSnow" or defName="CleanFilth"][not(scanThings)]</xpath>
+          <xpath>/Defs/WorkGiverDef[defName="CleanClearSnow"][not(scanThings)]</xpath>
           <match Class="PatchOperationAdd">
-            <xpath>/Defs/WorkGiverDef[defName="CleanClearSnow" or defName="CleanFilth"][not(scanThings)]</xpath>
+            <xpath>/Defs/WorkGiverDef[defName="CleanClearSnow"][not(scanThings)]</xpath>
             <value>
               <scanThings>false</scanThings>
             </value>
